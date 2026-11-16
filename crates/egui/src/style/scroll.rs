@@ -1,7 +1,7 @@
 //! Look and feel of scroll areas.
 
 use crate::{
-    Margin, Ui,
+    Color32, Margin, Ui,
     emath::Rangef,
     widgets::{DragValue, Widget as _},
 };
@@ -102,6 +102,24 @@ pub struct ScrollStyle {
     /// Solid scroll bars are always opaque.
     pub interact_handle_opacity: f32,
 
+    /// The opaqueness of the handle while the content is moving (scrolled by any means: wheel,
+    /// trackpad, keyboard, code), and for [`Self::scrolling_linger`] seconds after, then fading
+    /// out. Combined with the hover-based opacities above by taking the larger one.
+    ///
+    /// 0.0 (the default) adds nothing. With the other handle opacities at 0.0 this gives
+    /// macOS-style overlay bars that only show while scrolling.
+    ///
+    /// This is only for floating scroll bars.
+    pub scrolling_handle_opacity: f32,
+
+    /// How long, in seconds, the handle stays after the content stops moving (see
+    /// [`Self::scrolling_handle_opacity`]) before fading out.
+    pub scrolling_linger: f32,
+
+    /// The color of the handle. `None` (the default) uses the widget visuals (or the foreground
+    /// color, see [`Self::foreground_color`]).
+    pub handle_color: Option<Color32>,
+
     pub fade: ScrollFadeStyle,
 
     /// How the scroll area keeps moving after the user lets go of a drag.
@@ -136,6 +154,10 @@ impl ScrollStyle {
             dormant_handle_opacity: 0.0,
             active_handle_opacity: 0.6,
             interact_handle_opacity: 1.0,
+
+            scrolling_handle_opacity: 0.0,
+            scrolling_linger: 0.8,
+            handle_color: None,
 
             fade: Default::default(),
             kinetic: Default::default(),
@@ -223,6 +245,10 @@ impl ScrollStyle {
             active_handle_opacity,
             interact_handle_opacity,
 
+            scrolling_handle_opacity,
+            scrolling_linger,
+            handle_color,
+
             fade,
             kinetic,
         } = self;
@@ -291,6 +317,35 @@ impl ScrollStyle {
                 opacity_ui(ui, active_handle_opacity);
                 opacity_ui(ui, interact_handle_opacity);
                 ui.end_row();
+            });
+
+            ui.horizontal(|ui| {
+                ui.add(
+                    DragValue::new(scrolling_handle_opacity)
+                        .speed(0.01)
+                        .range(0.0..=1.0),
+                );
+                ui.label("Handle opacity while scrolling");
+            });
+            ui.horizontal(|ui| {
+                ui.add(
+                    DragValue::new(scrolling_linger)
+                        .speed(0.01)
+                        .range(0.0..=5.0)
+                        .suffix(" s"),
+                );
+                ui.label("Linger after scrolling");
+            });
+            ui.horizontal(|ui| {
+                let mut custom = handle_color.is_some();
+                ui.checkbox(&mut custom, "Custom handle color");
+                if custom {
+                    let mut c = handle_color.unwrap_or(Color32::GRAY);
+                    ui.color_edit_button_srgba(&mut c);
+                    *handle_color = Some(c);
+                } else {
+                    *handle_color = None;
+                }
             });
         } else {
             ui.horizontal(|ui| {

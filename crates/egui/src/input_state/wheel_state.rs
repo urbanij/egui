@@ -166,7 +166,8 @@ impl WheelState {
                 // So we smooth it out over several frames for a nicer user experience when scrolling in egui.
                 // BUT: if the user is using a nice smooth mac trackpad, we don't add smoothing,
                 // because it adds latency.
-                let is_smooth = self.status == Status::InTouch
+                let is_smooth = !options.smooth_wheel_scroll
+                    || self.status == Status::InTouch
                     || match unit {
                         MouseWheelUnit::Point => delta.length() < 8.0, // a bit arbitrary here
                         MouseWheelUnit::Line | MouseWheelUnit::Page => false,
@@ -314,6 +315,28 @@ mod tests {
         });
         output.drop_without_applying_deltas();
         result.unwrap_or_default()
+    }
+
+    /// With `smooth_wheel_scroll` off, a big wheel step (a notch, or momentum) applies at once.
+    #[test]
+    fn big_wheel_steps_apply_at_once_without_smoothing() {
+        let big = |unit| Event::MouseWheel {
+            unit,
+            delta: vec2(0.0, -3.0),
+            phase: TouchPhase::Move,
+            source: MouseWheelSource::Unknown,
+            modifiers: Modifiers::NONE,
+        };
+        // By default the step is eased in: only part of it arrives in the first frame.
+        let ctx = Context::default();
+        let (smoothed, _, _) = run_frame(&ctx, 0.0, vec![big(MouseWheelUnit::Line)]);
+        let line = ctx.options(|o| o.input_options.line_scroll_speed);
+        assert!(smoothed.y.abs() < 3.0 * line, "{smoothed:?}");
+
+        let ctx = Context::default();
+        ctx.options_mut(|o| o.input_options.smooth_wheel_scroll = false);
+        let (direct, _, _) = run_frame(&ctx, 0.0, vec![big(MouseWheelUnit::Line)]);
+        assert_eq!(direct, vec2(0.0, -3.0 * line));
     }
 
     /// winit on Wayland sends `TouchPhase::Start` for some mouse wheels, but never `TouchPhase::End`.

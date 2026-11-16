@@ -76,6 +76,14 @@ pub struct State {
     /// so they don't keep pushing the content out.
     #[cfg_attr(feature = "serde", serde(skip))]
     bounced_this_momentum: Vec2b,
+
+    /// The offset when the bars were last painted, to tell when the content moved.
+    #[cfg_attr(feature = "serde", serde(skip))]
+    last_painted_offset: Option<Vec2>,
+
+    /// When the content last moved, per axis (for [`crate::style::ScrollStyle::scrolling_handle_opacity`]).
+    #[cfg_attr(feature = "serde", serde(skip))]
+    last_moved: [f64; 2],
 }
 
 impl Default for State {
@@ -92,6 +100,8 @@ impl Default for State {
             scroll_stuck_to_end: Vec2b::TRUE,
             interact_rect: None,
             bounced_this_momentum: Vec2b::FALSE,
+            last_painted_offset: None,
+            last_moved: [f64::NEG_INFINITY; 2],
         }
     }
 }
@@ -1419,6 +1429,16 @@ impl Prepared {
 
         // Paint the bars:
         let scroll_bar_rect = scroll_bar_rect.unwrap_or(inner_rect);
+        // Note when the content moves, for showing the handle while scrolling.
+        let now = ui.input(|i| i.time);
+        if let Some(prev) = state.last_painted_offset {
+            for d in 0..2 {
+                if (prev[d] - state.offset[d]).abs() > 0.01 {
+                    state.last_moved[d] = now;
+                }
+            }
+        }
+        state.last_painted_offset = Some(state.offset);
         for d in 0..2 {
             // maybe force increase in offset to keep scroll stuck to end position,
             // unless this axis had an explicit scroll adjustment.
@@ -1599,7 +1619,9 @@ impl Prepared {
                 let handle_rect = calculate_handle_rect(d, &state.offset);
 
                 let handle_color_of = |visuals: &crate::style::WidgetVisuals| {
-                    if scroll_style.foreground_color {
+                    if let Some(color) = scroll_style.handle_color {
+                        color
+                    } else if scroll_style.foreground_color {
                         visuals.fg_stroke.color
                     } else {
                         visuals.bg_fill
@@ -1638,6 +1660,25 @@ impl Prepared {
                 } else {
                     1.0
                 };
+
+                // While the content moves (and a little after) the handle shows, then fades out.
+                let handle_opacity =
+                    if scroll_style.floating && scroll_style.scrolling_handle_opacity > 0.0 {
+                        const FADE_SECONDS: f64 = 0.3;
+                        let since = now - state.last_moved[d];
+                        let linger = scroll_style.scrolling_linger as f64;
+                        let t = if since < linger {
+                            1.0
+                        } else {
+                            (1.0 - (since - linger) / FADE_SECONDS).clamp(0.0, 1.0)
+                        };
+                        if t > 0.0 {
+                            ui.request_repaint();
+                        }
+                        handle_opacity.max(scroll_style.scrolling_handle_opacity * t as f32)
+                    } else {
+                        handle_opacity
+                    };
 
                 let background_opacity = if scroll_style.floating {
                     let idle_opacity = lerp(

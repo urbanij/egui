@@ -100,6 +100,14 @@ pub struct InputOptions {
     /// On Mac, treat Control-click as a secondary (right) click,
     /// like native Mac apps do. On by default.
     pub ctrl_click_is_secondary_on_mac: bool,
+
+    /// Ease big mouse-wheel steps in over a few frames (the default), or apply every step at once.
+    ///
+    /// Easing makes a coarse mouse wheel feel smoother, but adds latency: the content lags behind
+    /// and keeps drifting the old way when the direction changes (the momentum macOS sends after a
+    /// trackpad swipe also arrives as big steps). Trackpad input that egui knows is a touch is
+    /// never eased.
+    pub smooth_wheel_scroll: bool,
 }
 
 impl Default for InputOptions {
@@ -123,6 +131,7 @@ impl Default for InputOptions {
             vertical_scroll_modifier: Modifiers::ALT,
             surrender_focus_on: SurrenderFocusOn::default(),
             ctrl_click_is_secondary_on_mac: true,
+            smooth_wheel_scroll: true,
         }
     }
 }
@@ -141,6 +150,7 @@ impl InputOptions {
             vertical_scroll_modifier,
             surrender_focus_on,
             ctrl_click_is_secondary_on_mac,
+            smooth_wheel_scroll,
         } = self;
         crate::Grid::new("InputOptions")
             .num_columns(2)
@@ -207,6 +217,10 @@ impl InputOptions {
                 ui.label("ctrl_click_is_secondary_on_mac");
                 ui.checkbox(ctrl_click_is_secondary_on_mac, "")
                     .on_hover_text("On Mac, treat Control-click as a secondary (right) click");
+                ui.end_row();
+
+                ui.label("smooth_wheel_scroll");
+                ui.checkbox(smooth_wheel_scroll, "Ease big wheel steps in");
                 ui.end_row();
             });
     }
